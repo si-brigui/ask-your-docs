@@ -48,11 +48,24 @@ export function tokenize(text) {
 }
 
 export function splitSentences(text) {
-  return text
-    .replace(/\s+/g, " ")
-    .split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9"“„(])/)
+  const pieces = text
+    .split(/\n+|\s*[▪•●◦‣■□➢►]\s*/)
+    .flatMap((line) => line.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9"“„(])/))
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
+  const merged = [];
+  let carry = "";
+  for (const piece of pieces) {
+    const short = piece.split(" ").length < 4 && !/[.!?:]$/.test(piece);
+    if (short) {
+      carry = carry ? `${carry} ${piece}` : piece;
+      continue;
+    }
+    merged.push(carry ? `${carry}: ${piece}` : piece);
+    carry = "";
+  }
+  if (carry) merged.push(carry);
+  return merged;
 }
 
 export function highlight(text, queryTerms) {

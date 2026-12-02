@@ -419,6 +419,7 @@ mark {
 }
 
 .source__text {
+  white-space: pre-line;
   margin: 8px 0 0;
   font-size: 14px;
   line-height: 1.6;

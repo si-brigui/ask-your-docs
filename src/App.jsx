@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { chunkPages, splitPlainText } from "./rag/chunk";
-import { buildIndex, search } from "./rag/bm25";
+import { buildIndex, search, idf } from "./rag/bm25";
+import { removeRepeatedText } from "./rag/clean";
 import { buildSources, extractiveAnswer, parseCitations } from "./rag/answer";
 import { highlight } from "./rag/text";
 import { llmAvailable, askLlm } from "./rag/llm";
@@ -19,7 +20,7 @@ const SAMPLE_QUESTIONS = [
 const MAX_FILE_MB = 25;
 
 function makeDoc(name, pages, kind) {
-  return { name, pages, kind, chunks: chunkPages(name, pages) };
+  return { name, pages, kind, chunks: chunkPages(name, removeRepeatedText(pages)) };
 }
 
 async function readFile(file) {
@@ -115,6 +116,7 @@ export default function App() {
     setSelected(null);
     const { terms, results } = search(index, text, { k: 5 });
     const sources = buildSources(results);
+    const weight = (t) => idf(index, t);
     if (sources.length === 0) {
       setAnswer({ question: text, terms, sources, mode: "none" });
       setAsking(false);
@@ -127,12 +129,12 @@ export default function App() {
         setAsking(false);
         return;
       } catch (e) {
-        setAnswer({ question: text, terms, sources, mode: "extractive", sentences: extractiveAnswer(text, sources), notice: e.message });
+        setAnswer({ question: text, terms, sources, mode: "extractive", sentences: extractiveAnswer(text, sources, { weight }), notice: e.message });
         setAsking(false);
         return;
       }
     }
-    setAnswer({ question: text, terms, sources, mode: "extractive", sentences: extractiveAnswer(text, sources) });
+    setAnswer({ question: text, terms, sources, mode: "extractive", sentences: extractiveAnswer(text, sources, { weight }) });
     setAsking(false);
   };
 

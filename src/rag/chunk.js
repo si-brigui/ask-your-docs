@@ -2,7 +2,11 @@ export function chunkPages(docName, pages, { size = 120, overlap = 30 } = {}) {
   const chunks = [];
   const step = Math.max(1, size - overlap);
   for (const { page, text } of pages) {
-    const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    const words = text
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/).filter(Boolean))
+      .filter((ws) => ws.length)
+      .flatMap((ws) => ws.map((w, i) => (i === ws.length - 1 ? `${w}\n` : w)));
     if (words.length === 0) continue;
     for (let start = 0; start < words.length; start += step) {
       const slice = words.slice(start, start + size);
@@ -11,7 +15,7 @@ export function chunkPages(docName, pages, { size = 120, overlap = 30 } = {}) {
         doc: docName,
         page,
         start,
-        text: slice.join(" "),
+        text: slice.join(" ").replace(/\n /g, "\n").trim(),
       });
       if (start + size >= words.length) break;
     }

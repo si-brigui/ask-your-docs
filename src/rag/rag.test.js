@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { tokenize, normalize, stem, splitSentences, highlight } from "./text";
 import { chunkPages, splitPlainText } from "./chunk";
-import { buildIndex, search, idf } from "./bm25";
+import { buildIndex, search, idf, adjacentPairs } from "./bm25";
+import { removeRepeatedText } from "./clean";
 import { buildSources, extractiveAnswer, parseCitations } from "./answer";
 import { validateRequest, buildMessages, LIMITS } from "./prompt";
 import { handle, rateLimited } from "../../netlify/functions/llm.mjs";
@@ -173,3 +174,63 @@ describe("serverless function", () => {
     expect(rateLimited("d", now + 61 * 60 * 1000)).toBe(false);
   });
 });
+
+function slideDeck() {
+  const topics = [
+    "Neural networks\nNeurons, weights and activation functions\nForward pass computes the output layer by layer",
+    "Training\nGradient descent updates the weights\nThe learning rate controls the step size",
+    "Overfitting\nThe model memorizes the training data\nRegularization and dropout reduce it",
+    "Example: FNN as an External Contact Type Classifier\nGoal: Classify contact types: normal collision vs. clamping cases",
+    "Evaluation\nMetrics on test data\nClassification e.g. contact type accuracy precision recall",
+  ];
+  const pages = [];
+  for (let i = 1; i <= 30; i++) {
+    const body =
+      i === 30
+        ? "Summary\nLearning types: supervised (labels), unsupervised (structure), reinforcement (rewards)\nData: collect, clean and normalize; split into training, validation and test sets"
+        : topics[i % topics.length];
+    pages.push({
+      page: i,
+      text: `Prof. Dr.-Ing. Jane Doe | Robot Learning Lecture | Seite ${i + 40}\nRobot Learning – Deep Learning Basics I\n${body}`,
+    });
+  }
+  return pages;
+}
+
+describe("slide decks", () => {
+  it("removes headers and footers that repeat on many pages", () => {
+    const cleaned = removeRepeatedText(slideDeck());
+    expect(cleaned[3].text).not.toMatch(/Jane Doe|Seite|Deep Learning Basics/);
+    expect(cleaned[3].text).toMatch(/Training|Overfitting|Gradient|Example|Evaluation|Neural/);
+    expect(cleaned[29].text).toMatch(/^Summary/);
+  });
+
+  it("keeps short documents untouched", () => {
+    const pages = [{ page: 1, text: "Header\nA" }, { page: 2, text: "Header\nB" }];
+    expect(removeRepeatedText(pages)).toEqual(pages);
+  });
+
+  it("splits slide lines and bullets into separate sentences", () => {
+    expect(splitSentences("Summary\nLearning types: supervised, unsupervised ▪ Data is split into three sets")).toEqual([
+      "Summary: Learning types: supervised, unsupervised",
+      "Data is split into three sets",
+    ]);
+  });
+
+  it("answers from the summary slide instead of the repeated header", () => {
+    const pages = removeRepeatedText(slideDeck());
+    const index = buildIndex(chunkPages("deck.pdf", pages));
+    const query = "what are the learnings types";
+    const { results } = search(index, query);
+    expect(results[0].chunk.page).toBe(30);
+    const sources = buildSources(results);
+    const [best] = extractiveAnswer(query, sources, { weight: (t) => idf(index, t) });
+    expect(best.sentence).toMatch(/supervised .*unsupervised .*reinforcement/);
+  });
+
+  it("rewards query words that stand next to each other", () => {
+    expect(adjacentPairs(["learn", "typ", "supervis"], ["learn", "typ"])).toBe(1);
+    expect(adjacentPairs(["learn", "a", "b", "c", "typ"], ["learn", "typ"])).toBe(0);
+  });
+});
+

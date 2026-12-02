@@ -1,4 +1,5 @@
 import { tokenize, splitSentences } from "./text";
+import { adjacentPairs } from "./bm25";
 
 export const MAX_SOURCES = 5;
 export const MAX_SOURCE_CHARS = 1200;
@@ -13,24 +14,44 @@ export function buildSources(results) {
   }));
 }
 
-export function extractiveAnswer(query, sources, maxSentences = 3) {
-  const terms = new Set(tokenize(query));
-  if (terms.size === 0) return [];
+export const MAX_SENTENCE_CHARS = 320;
+
+function trimSentence(sentence) {
+  if (sentence.length <= MAX_SENTENCE_CHARS) return sentence;
+  const cut = sentence.slice(0, MAX_SENTENCE_CHARS);
+  return `${cut.slice(0, cut.lastIndexOf(" ")).trim()} …`;
+}
+
+export function extractiveAnswer(query, sources, { maxSentences = 3, weight = () => 1 } = {}) {
+  const ordered = [...new Set(tokenize(query))];
+  if (ordered.length === 0) return [];
+  const weights = new Map(ordered.map((t) => [t, Math.max(0.05, weight(t))]));
+  const total = [...weights.values()].reduce((a, b) => a + b, 0);
   const candidates = [];
   sources.forEach((source, rank) => {
     splitSentences(source.text).forEach((sentence, position) => {
-      const tokens = new Set(tokenize(sentence));
-      let overlap = 0;
-      for (const t of terms) if (tokens.has(t)) overlap += 1;
-      if (overlap === 0) return;
-      const score = overlap / terms.size + 0.15 / (rank + 1) - position * 0.001;
-      candidates.push({ sentence, source: source.n, score });
+      const tokens = tokenize(sentence);
+      const present = new Set(tokens);
+      let covered = 0;
+      for (const t of ordered) if (present.has(t)) covered += weights.get(t);
+      if (covered === 0) return;
+      const length = tokens.length;
+      const score =
+        covered / total +
+        0.35 * adjacentPairs(tokens, ordered) +
+        0.12 / (rank + 1) -
+        0.004 * Math.max(0, length - 35) -
+        (length < 3 ? 0.2 : 0) -
+        position * 0.001;
+      candidates.push({ sentence: trimSentence(sentence), source: source.n, score });
     });
   });
   candidates.sort((a, b) => b.score - a.score);
   const seen = new Set();
   const picked = [];
+  const floor = candidates.length ? candidates[0].score * 0.6 : 0;
   for (const c of candidates) {
+    if (c.score < floor) break;
     if (seen.has(c.sentence)) continue;
     seen.add(c.sentence);
     picked.push(c);
