@@ -78,7 +78,7 @@ This runs in search-only mode. To enable LLM answers on Netlify:
 | --- | --- |
 | `LLM_API_KEY` | API key of any OpenAI-compatible provider |
 | `LLM_BASE_URL` | optional, defaults to `https://openrouter.ai/api/v1` |
-| `LLM_MODEL` | optional, defaults to `meta-llama/llama-3.1-8b-instruct` |
+| `LLM_MODEL` | optional, defaults to `meta-llama/llama-3.3-70b-instruct` |
 | `LLM_MONTHLY_LIMIT` | optional, LLM requests per calendar month for the whole site, default `3000` |
 
 `GROQ_API_KEY` (and `GROQ_MODEL`) still work as a shortcut for Groq.

@@ -248,7 +248,7 @@ describe("LLM budget and provider", () => {
     expect(providerConfig({ LLM_API_KEY: "a" })).toEqual({
       key: "a",
       url: "https://openrouter.ai/api/v1",
-      model: "meta-llama/llama-3.1-8b-instruct",
+      model: "meta-llama/llama-3.3-70b-instruct",
     });
     expect(providerConfig({ LLM_API_KEY: "a", LLM_BASE_URL: "https://api.example.com/v1/", LLM_MODEL: "x" }).url).toBe(
       "https://api.example.com/v1"
@@ -310,5 +310,19 @@ describe("LLM budget and provider", () => {
     const res = await handle(validPost(), { env: { LLM_API_KEY: "k" }, fetchImpl, usage: memoryUsage(), ip: "credits" });
     expect(res.status).toBe(503);
     expect((await res.json()).error).toMatch(/budget/);
+  });
+});
+
+describe("question words", () => {
+  it("does not search for filler words like meaning or definition", () => {
+    expect(tokenize("What is supervised meaning?")).toEqual([stem("supervised")]);
+    expect(tokenize("Definition of overfitting, please explain")).toEqual([stem("overfitting")]);
+    expect(tokenize("the mean error")).toEqual([stem("mean"), stem("error")]);
+  });
+
+  it("allows partial answers but forbids made-up facts", () => {
+    const [system] = buildMessages("q", [{ n: 1, text: "t" }]);
+    expect(system.content).toMatch(/only in part/);
+    expect(system.content).toMatch(/Never add facts/);
   });
 });

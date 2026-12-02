@@ -22,7 +22,7 @@ export function providerConfig(env) {
     return {
       key: env.LLM_API_KEY,
       url: (env.LLM_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, ""),
-      model: env.LLM_MODEL || "meta-llama/llama-3.1-8b-instruct",
+      model: env.LLM_MODEL || "meta-llama/llama-3.3-70b-instruct",
     };
   }
   if (env.GROQ_API_KEY) {

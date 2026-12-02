@@ -1,5 +1,6 @@
 const STOPWORDS = new Set(
   (
+    "meaning meanings definition define defined explain explains describe tell please give bedeutet bedeutung erkläre erklären beschreibe definiere " +
     "a an and are as at be been but by can could do does for from had has have how i if in into is it its " +
     "me my no not of on or our so than that the their them then there these they this to was we were what " +
     "when where which who why will with would you your about after all also any before both each few more " +

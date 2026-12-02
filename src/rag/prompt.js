@@ -7,7 +7,8 @@ export const LIMITS = {
 export const SYSTEM_PROMPT = [
   "You answer questions using only the numbered sources you are given.",
   "Cite every claim with the number of its source in square brackets, like [1] or [2][3].",
-  "If the sources do not contain the answer, say that the documents do not answer the question. Do not guess.",
+  "Use what the sources say even when they answer the question only in part, for example through a list, a table or examples, and say what is missing.",
+  "Only if none of the sources is related to the question, say that the documents do not answer it. Never add facts that are not in the sources.",
   "Answer in the language of the question. Keep the answer short: at most five sentences.",
 ].join(" ");
 
