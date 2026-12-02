@@ -5,7 +5,7 @@ import { buildIndex, search, idf, adjacentPairs } from "./bm25";
 import { removeRepeatedText } from "./clean";
 import { buildSources, extractiveAnswer, parseCitations } from "./answer";
 import { validateRequest, buildMessages, LIMITS } from "./prompt";
-import { handle, rateLimited } from "../../netlify/functions/llm.mjs";
+import { handle, rateLimited, providerConfig, monthlyLimit, memoryUsage, reserveMonthly } from "../../netlify/functions/llm.mjs";
 import { MANUAL } from "../samples/manual";
 import { HAUSORDNUNG } from "../samples/hausordnung";
 
@@ -234,3 +234,81 @@ describe("slide decks", () => {
   });
 });
 
+
+const validPost = () =>
+  new Request("https://x/", {
+    method: "POST",
+    body: JSON.stringify({ question: "How long does the battery last?", sources: [{ n: 1, doc: "m", page: 2, text: "Up to 120 minutes." }] }),
+  });
+
+describe("LLM budget and provider", () => {
+  const okFetch = async () => new Response(JSON.stringify({ model: "m", choices: [{ message: { content: "ok [1]" } }] }));
+
+  it("prefers the generic LLM settings and defaults to OpenRouter", () => {
+    expect(providerConfig({ LLM_API_KEY: "a" })).toEqual({
+      key: "a",
+      url: "https://openrouter.ai/api/v1",
+      model: "meta-llama/llama-3.1-8b-instruct",
+    });
+    expect(providerConfig({ LLM_API_KEY: "a", LLM_BASE_URL: "https://api.example.com/v1/", LLM_MODEL: "x" }).url).toBe(
+      "https://api.example.com/v1"
+    );
+    expect(providerConfig({ GROQ_API_KEY: "g" }).url).toContain("groq");
+    expect(providerConfig({})).toBeNull();
+  });
+
+  it("reads the monthly limit with a safe default", () => {
+    expect(monthlyLimit({})).toBe(3000);
+    expect(monthlyLimit({ LLM_MONTHLY_LIMIT: "50" })).toBe(50);
+    expect(monthlyLimit({ LLM_MONTHLY_LIMIT: "abc" })).toBe(3000);
+  });
+
+  it("counts requests per calendar month", async () => {
+    const usage = memoryUsage();
+    const nov = new Date("2026-11-30T23:00:00Z");
+    const dec = new Date("2026-12-01T01:00:00Z");
+    expect(await reserveMonthly(usage, 2, nov)).toBe(true);
+    expect(await reserveMonthly(usage, 2, nov)).toBe(true);
+    expect(await reserveMonthly(usage, 2, nov)).toBe(false);
+    expect(await reserveMonthly(usage, 2, dec)).toBe(true);
+  });
+
+  it("stops calling the LLM once the monthly budget is used", async () => {
+    const usage = memoryUsage();
+    let calls = 0;
+    const fetchImpl = async (...args) => {
+      calls += 1;
+      return okFetch(...args);
+    };
+    const env = { LLM_API_KEY: "k", LLM_MONTHLY_LIMIT: "2" };
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await handle(validPost(), { env, fetchImpl, usage, ip: `budget-${i}` });
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual([200, 200, 429]);
+    expect(calls).toBe(2);
+  });
+
+  it("sends the request to the configured provider and model", async () => {
+    let url;
+    let sent;
+    const fetchImpl = async (u, init) => {
+      url = u;
+      sent = JSON.parse(init.body);
+      return okFetch();
+    };
+    const env = { LLM_API_KEY: "k", LLM_MODEL: "some/model" };
+    await handle(validPost(), { env, fetchImpl, usage: memoryUsage(), ip: "provider" });
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(sent.model).toBe("some/model");
+    expect(sent.max_tokens).toBe(400);
+  });
+
+  it("reports used-up credits without exposing provider errors", async () => {
+    const fetchImpl = async () => new Response("{}", { status: 402 });
+    const res = await handle(validPost(), { env: { LLM_API_KEY: "k" }, fetchImpl, usage: memoryUsage(), ip: "credits" });
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toMatch(/budget/);
+  });
+});

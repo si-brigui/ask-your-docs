@@ -10,7 +10,7 @@ Drop in PDFs or text files, ask a question in English or German, and get an answ
 
 | Mode | When | What you get |
 | --- | --- | --- |
-| **LLM answers** | A Groq API key is set on the server | A short written answer that cites its sources, like `[1]` and `[2]` |
+| **LLM answers** | An LLM API key is set on the server | A short written answer that cites its sources, like `[1]` and `[2]` |
 | **Search-only** | No key (for example when running locally) | The best-matching sentences from your documents, each with its source |
 
 The search-only mode costs nothing and works offline. It is also the fallback when the LLM is busy or its free quota is used up.
@@ -30,8 +30,8 @@ The search-only mode costs nothing and works offline. It is also the fallback wh
 ### Security and cost
 
 - The browser never sees the API key. The function only accepts a question (max 500 characters) and up to five sources (max 1,200 characters each), builds the prompt itself and caps the answer at 400 tokens, so it cannot be used as a general-purpose LLM proxy.
-- Each visitor can ask 20 questions per hour.
-- With a Groq account on the free tier and no payment method, requests beyond the quota are refused, not billed.
+- Each visitor can make 20 requests per hour, and the whole site at most `LLM_MONTHLY_LIMIT` per calendar month. The monthly counter is stored in Netlify Blobs, so it survives restarts. When it is reached, the app falls back to search-only until the 1st.
+- Use prepaid credits without auto top-up (for example on OpenRouter) and a per-key spending limit. Then the provider refuses requests when the money is used up instead of billing more.
 - Your files never leave the browser. In LLM mode, only the five passages used for the answer are sent.
 
 ## Project structure
@@ -50,7 +50,7 @@ src/
   samples/          two sample documents written for this demo (English and German)
   App.jsx           upload, question, answer and source views
 netlify/
-  functions/llm.mjs serverless function: validation, rate limit, Groq call
+  functions/llm.mjs serverless function: validation, rate limit, monthly budget, LLM call
 ```
 
 ## Tests
@@ -70,9 +70,18 @@ npm run dev
 
 This runs in search-only mode. To enable LLM answers on Netlify:
 
-1. Create a free account at console.groq.com and an API key.
-2. In Netlify, open **Site configuration → Environment variables** and add `GROQ_API_KEY`. Optionally set `GROQ_MODEL` to another model from the Groq console.
+1. Create an API key at an OpenAI-compatible provider, for example OpenRouter.
+2. In Netlify, open **Site configuration → Environment variables** and add the variables below.
 3. Redeploy. The badge in the app switches to **LLM answers on**.
+
+| Variable | Value |
+| --- | --- |
+| `LLM_API_KEY` | API key of any OpenAI-compatible provider |
+| `LLM_BASE_URL` | optional, defaults to `https://openrouter.ai/api/v1` |
+| `LLM_MODEL` | optional, defaults to `meta-llama/llama-3.1-8b-instruct` |
+| `LLM_MONTHLY_LIMIT` | optional, LLM requests per calendar month for the whole site, default `3000` |
+
+`GROQ_API_KEY` (and `GROQ_MODEL`) still work as a shortcut for Groq.
 
 ## Ideas for next steps
 
