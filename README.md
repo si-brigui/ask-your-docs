@@ -1,5 +1,7 @@
 # Ask your docs
 
+**Live demo:** [askyourdocs2026.netlify.app](https://askyourdocs2026.netlify.app/)
+
 **Ask questions about your PDFs and get answers that cite the page they come from.**
 
 Drop in PDFs or text files, ask a question in English or German, and get an answer where every claim points to a numbered source with its document and page. Click a citation to see the exact passage.
